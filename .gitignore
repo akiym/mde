@@ -1,0 +1,53 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+coverage/
+test-results/
+playwright-report/
+
+# superpowers scratch
+.superpowers/
+
+# Local agent tooling and working notes: personal settings, vendored skills,
+# and design/plan drafts that are not part of the published source.
+.claude/
+.gloss/
+docs/superpowers/
+
+# frontend/ build outputs
+frontend/node_modules
+frontend/dist/*
+!frontend/dist/.gitkeep
+frontend/coverage/
+frontend/test-results/
+frontend/playwright-report/
+frontend/packages/*/dist/
+frontend/packages/*/*.tsbuildinfo
+.pnpm-store/
+
+# Wails / Go
+bin/
+.task/
+
+# 1Password の参照(vault と項目の名前)を書く手元のファイル
+gh-infra.env

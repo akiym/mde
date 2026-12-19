@@ -1,0 +1,9 @@
+[tagpr]
+	releaseBranch = main
+	versionFile = build/config.yml
+	vPrefix = true
+	changelogFile = CHANGELOG.md
+	release = false
+	# tagpr は 1 ファイルにつき最初の semver しか書き換えないので、残りの
+	# ビルドアセットへは build/config.yml から同期する
+	postVersionCommand = ./scripts/sync-version.sh

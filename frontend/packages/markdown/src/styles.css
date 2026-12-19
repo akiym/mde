@@ -1,0 +1,595 @@
+@import 'katex/dist/katex.min.css';
+
+.mde-markdown {
+  --mde-bg: #ffffff;
+  --mde-text: #000000;
+  --mde-accent: #0066cc;
+  --mde-muted: #666666;
+  --mde-border: #e0e0e0;
+  --mde-border-strong: #cccccc;
+  /* drawSelection の選択層は本文の裏に描かれるので、コードの背景は透過させて選択色を隠さない */
+  --mde-code-bg: rgba(0, 0, 0, 0.043);
+  --mde-error: #cc0000;
+  --mde-heading-2: #3388dd;
+  --mde-heading-3: #66aaee;
+  --mde-quote-border: #bbbbbb;
+  --mde-quote: #666666;
+  --mde-meta: #0080ff;
+  --mde-tab: #999999;
+  --mde-trailing: #ff3333;
+  --mde-break: #0099ff;
+  --mde-checkbox-skipped: #999999;
+  --mde-checkbox-todo: #cc3333;
+  --mde-checkbox-warning: #ffcc00;
+  --mde-tok-keyword: #cf222e;
+  --mde-tok-type: #953800;
+  --mde-tok-function: #8250df;
+  --mde-tok-variable: #24292f;
+  --mde-tok-property: #0550ae;
+  --mde-tok-string: #0a3069;
+  --mde-tok-number: #0550ae;
+  --mde-tok-comment: #6e7781;
+  --mde-tok-punctuation: #24292f;
+  --mde-tok-tag: #116329;
+  --mde-tok-attribute: #0550ae;
+  --mde-tok-attribute-value: #0a3069;
+  --mde-tok-regexp: #116329;
+}
+.mde-markdown.mde-dark {
+  --mde-bg: #1f1f1f;
+  --mde-text: #e0e0e0;
+  --mde-accent: #4da6ff;
+  --mde-muted: #888888;
+  --mde-border: #3a3a3a;
+  --mde-border-strong: #555555;
+  --mde-code-bg: rgba(255, 255, 255, 0.05);
+  --mde-error: #ff6666;
+  --mde-heading-2: #6db8ff;
+  --mde-heading-3: #8dcaff;
+  --mde-quote-border: #666666;
+  --mde-quote: #999999;
+  --mde-meta: #6aabff;
+  --mde-tab: #666666;
+  --mde-trailing: #ff6666;
+  --mde-break: #66ccff;
+  --mde-checkbox-skipped: #888888;
+  --mde-checkbox-todo: #ff6666;
+  --mde-checkbox-warning: #ffdd55;
+  --mde-tok-keyword: #ff7b72;
+  --mde-tok-type: #ffa657;
+  --mde-tok-function: #d2a8ff;
+  --mde-tok-variable: #c9d1d9;
+  --mde-tok-property: #79c0ff;
+  --mde-tok-string: #a5d6ff;
+  --mde-tok-number: #79c0ff;
+  --mde-tok-comment: #8b949e;
+  --mde-tok-punctuation: #c9d1d9;
+  --mde-tok-tag: #7ee787;
+  --mde-tok-attribute: #79c0ff;
+  --mde-tok-attribute-value: #a5d6ff;
+  --mde-tok-regexp: #7ee787;
+}
+
+/* CodeMirror の基底テーマ (詳細度 0,2,0) を上書きするので、.cm-editor を付けて 0,3,0 にし、スタイルシートの順序に頼らない。レンダラーの根にも cm-editor が付く */
+.mde-markdown.cm-editor {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font-size: var(--mde-font-size, inherit);
+  background-color: var(--mde-bg);
+  color: var(--mde-text);
+  outline: none;
+}
+.mde-markdown.cm-editor.cm-focused {
+  outline: none;
+}
+.mde-markdown.cm-editor .cm-scroller {
+  display: flex;
+  align-items: flex-start;
+  position: relative;
+  height: 100%;
+  overflow: auto;
+  padding: 0;
+  font-family: var(--mde-font-family, inherit);
+  line-height: var(--mde-line-height, inherit);
+}
+.mde-markdown.cm-editor .cm-content {
+  display: block;
+  flex-grow: 2;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  margin: 0;
+  min-height: 100%;
+  padding: 4px 8px;
+  white-space: pre;
+  word-wrap: normal;
+  outline: none;
+  tab-size: 4;
+}
+.mde-markdown.cm-editor .cm-content.cm-lineWrapping {
+  flex-shrink: 1;
+  white-space: pre-wrap;
+  white-space: break-spaces;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+.mde-markdown.cm-editor .cm-line {
+  display: block;
+  /* 折り返した行が引用の罫線・リスト記号・先頭の空白の下に潜らないように、その右端(--mde-quote-indent /
+     --mde-list-indent / --mde-indent。blockquote.ts / bulletList.ts / indent.ts が行ごとに置く)まで
+     ぶら下げインデントにする。1 行目は負の text-indent で罫線と記号を padding の中へ戻す。
+     引用の中のリストは --mde-list-indent が引用の幅を含む、というように大きいものが他を含むので max を採る */
+  --mde-hanging-indent: max(
+    var(--mde-quote-indent, 0px),
+    var(--mde-list-indent, 0px),
+    var(--mde-indent, 0px)
+  );
+  /* drawSelection は選択の塗りの左端を、描画されている最初の行の padding-left + min(0, text-indent) で
+     全行ぶんまとめて決める。行ごとに違う左の余白は text-indent で全部打ち消して、この和をどの行でも 0 に保つ
+     (見出しの余白は 1 行目だけ ::before で戻す) */
+  padding: 0 0 0 calc(var(--mde-heading-padding, 0px) + var(--mde-hanging-indent));
+  text-indent: calc(-1 * (var(--mde-heading-padding, 0px) + var(--mde-hanging-indent)));
+  /* .cm-blockquote-border::before の上下 0 の基準にする */
+  position: relative;
+}
+/* text-indent は継承されるので、罫線やリスト記号などの inline-block の中でまで効かないように戻す
+   (罫線の ::before は static position に置いているので、そのままだと行の外に出て見えなくなる) */
+.mde-markdown.cm-editor .cm-line > * {
+  text-indent: 0;
+}
+.mde-markdown.cm-editor .cm-widgetBuffer {
+  display: inline;
+  vertical-align: baseline;
+  height: 1em;
+  width: 0;
+}
+
+/* --- mde の装飾(theme.ts から) --- */
+.mde-markdown .cm-whitespace-tab {
+  position: relative;
+}
+.mde-markdown .cm-whitespace-tab::before {
+  content: '»';
+  position: absolute;
+  color: var(--mde-tab);
+  font-weight: normal;
+  left: 0;
+  width: 4ch;
+  text-align: left;
+  pointer-events: none;
+}
+.mde-markdown .cm-whitespace-trailing {
+  position: relative;
+}
+.mde-markdown .cm-whitespace-trailing::before {
+  content: '·';
+  position: absolute;
+  color: var(--mde-trailing);
+  font-weight: bold;
+  left: 0;
+  pointer-events: none;
+}
+/* break-spaces は空白の後ろで折り返せるので、行末の空白の並びの中では折り返さない(白空白は保つ) */
+.mde-markdown .cm-whitespace-run {
+  white-space: pre;
+}
+.mde-markdown .cm-whitespace-markdown-break {
+  position: relative;
+}
+.mde-markdown .cm-whitespace-markdown-break::before {
+  content: '·';
+  position: absolute;
+  color: var(--mde-break);
+  font-weight: bold;
+  left: 0;
+  pointer-events: none;
+}
+.mde-markdown .cm-horizontal-rule {
+  display: inline-block;
+  vertical-align: top;
+  /* 負の text-indent で padding の中から始まるので、その分を足して右端を揃える */
+  width: calc(100% + var(--mde-hanging-indent, 0px));
+  /* 1em だと行の上寄りに線が引かれる。行と同じ高さにして線を行の中央に置く */
+  height: calc(var(--mde-line-height, 1.3) * 1em);
+  line-height: var(--mde-line-height, inherit);
+  border: none;
+  margin: 0;
+  background: no-repeat center / 100% 1px
+    linear-gradient(var(--mde-border-strong), var(--mde-border-strong));
+}
+/* 引用の中の水平線: 引用の前の字下げと引用の罫線(各 2ch)を並べ、残りの幅に線を引く */
+.mde-markdown .cm-horizontal-rule-quoted {
+  display: inline-flex;
+  vertical-align: top;
+  width: calc(100% + var(--mde-hanging-indent, 0px));
+}
+.mde-markdown .cm-horizontal-rule-quoted .cm-blockquote-border,
+.mde-markdown .cm-horizontal-rule-indent {
+  flex: none;
+}
+.mde-markdown .cm-horizontal-rule-quoted .cm-horizontal-rule {
+  flex: 1;
+}
+/* 左の余白は .cm-line の padding の計算に --mde-heading-padding で足し、ぶら下げインデントと共存させる。
+   1 行目は負の text-indent で罫線の際まで戻るので、同じ幅を行頭に置き直す */
+.mde-markdown.cm-editor .cm-line:is(.cm-heading-1, .cm-heading-2, .cm-heading-3)::before {
+  content: '';
+  display: inline-block;
+  width: var(--mde-heading-padding, 0px);
+}
+.mde-markdown.cm-editor .cm-line.cm-heading-1 {
+  border-left: 4px solid var(--mde-accent);
+  --mde-heading-padding: 8px;
+}
+.mde-markdown.cm-editor .cm-line.cm-heading-2 {
+  border-left: 3px solid var(--mde-heading-2);
+  --mde-heading-padding: 9px;
+}
+.mde-markdown.cm-editor .cm-line.cm-heading-3 {
+  border-left: 2px solid var(--mde-heading-3);
+  --mde-heading-padding: 10px;
+}
+.mde-markdown .cm-bullet-marker {
+  display: inline-block;
+  width: 1ch;
+  text-align: center;
+  color: var(--mde-muted);
+}
+/* 「12.」のような複数文字は、幅(元の文字列と同じ桁数の ch。widget が付ける)に収まらないと
+   .cm-lineWrapping の overflow-wrap: anywhere で文字の間で折り返されて行が 2 段になる */
+.mde-markdown .cm-bullet-ordered {
+  white-space: nowrap;
+}
+/* ボーダーを inline の span に直に引くと高さがフォントの content area で止まり、行高さが 1 を超えると
+   行ごとに途切れる。span は 2ch の幅取りだけにして、線は行の上下いっぱいに絶対配置した ::before で引く
+   (left を auto のままにして static position に置くので、ネストした引用でも各 span の左端に来る) */
+.mde-markdown .cm-blockquote-border {
+  display: inline-block;
+  width: 2ch;
+}
+.mde-markdown .cm-blockquote-border::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 4px solid var(--mde-quote-border);
+}
+.mde-markdown .cm-inline-code {
+  padding: 0 0.3em;
+  border-radius: 3px;
+}
+/* バッククォートが見えている間は、記号と中身の間に余白があると背景が途切れて見える */
+.mde-markdown .cm-inline-code-raw {
+  padding: 0;
+}
+.mde-markdown .cm-code-fence-line {
+  background-color: var(--mde-code-bg);
+}
+.mde-markdown .cm-markdown-checkbox-wrapper {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3ch;
+  height: 1em;
+  line-height: 1;
+}
+.mde-markdown .cm-markdown-checkbox {
+  accent-color: var(--mde-accent);
+  width: 1em;
+  height: 1em;
+}
+.mde-markdown .cm-markdown-checkbox-skipped {
+  accent-color: var(--mde-checkbox-skipped);
+  opacity: 0.7;
+}
+.mde-markdown .cm-markdown-checkbox-todo {
+  color: var(--mde-checkbox-todo);
+}
+.mde-markdown .cm-markdown-checkbox-warning {
+  color: var(--mde-checkbox-warning);
+}
+.mde-markdown .cm-url-link {
+  color: var(--mde-accent);
+  text-decoration: underline;
+}
+.mde-markdown.cm-meta-held .cm-url-link {
+  cursor: pointer;
+}
+.mde-markdown .cm-url-link:hover {
+  opacity: 0.8;
+}
+.mde-markdown .cm-markdown-link {
+  color: var(--mde-accent);
+  text-decoration: underline;
+  cursor: text;
+}
+.mde-markdown.cm-meta-held .cm-markdown-link {
+  cursor: pointer;
+}
+.mde-markdown .cm-markdown-link:hover {
+  opacity: 0.8;
+}
+/* inline-flex の箱はベースラインを中の svg に揃えるぶん本文の行より背が高くなり、カーソルが離れて widget に
+   なるたびに行が伸びる。数式と同じく大きな負のマージンで、行の高さに使われるマージン箱を行の中に収める */
+.mde-markdown .cm-markdown-image {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: -1em 0;
+  color: var(--mde-accent);
+  cursor: text;
+}
+.mde-markdown.cm-meta-held .cm-markdown-image {
+  cursor: pointer;
+}
+.mde-markdown .cm-markdown-image:hover {
+  opacity: 0.8;
+}
+.mde-markdown .cm-markdown-image-icon {
+  display: inline-flex;
+  align-items: center;
+}
+.mde-markdown .cm-markdown-image-text {
+  text-decoration: underline;
+}
+/* KaTeX の表示数式は折り返せない(white-space: nowrap)ので、幅をそのまま持つと .cm-content の最小幅になり、
+   文書全体の折り返し幅が式の幅まで広がる。width: 0 で最小幅に寄与させず、min-width の % で行いっぱいに
+   広げて、長い式は横スクロールにする(% の min-width は最小幅の計算では 0 扱い)。
+   overflow-x だけを auto にしても overflow-y は auto に計算され、KaTeX の行の箱は式の高さより数 px
+   はみ出す(分数・総和・行列など)ので、縦にもスクロールバーが出る。縦は hidden で止める。式の上下端の
+   字(背の高い括弧、下付きの j など)は式の高さから 1px ほど出るので、切り取る範囲だけ padding で広げ、
+   行の高さは負のマージンで元に戻す */
+.mde-markdown .cm-math-block {
+  display: inline-block;
+  vertical-align: top;
+  text-align: center;
+  width: 0;
+  min-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.2em;
+  margin-block: -0.2em;
+}
+.mde-markdown .cm-math-block .katex-display {
+  margin: 0;
+}
+/* KaTeX の既定(font-size 1.21em、line-height 1.2)や分数・総和の strut は本文の行より高く、
+   カーソルを当てて生の $…$ に戻るたびに行がずれる。行の高さに使われるのは inline-block の
+   マージン箱なので、大きな負のマージンで箱を本文の行の中に収め、字はそのまま描かせる
+   (ベースラインは中の行の箱から決まるのでマージンの影響を受けない)。背の高い式は上下の行の
+   余白にはみ出す。.katex の line-height は触らない(0 にすると WebKit で vlist の組版が崩れる) */
+.mde-markdown .cm-math-inline {
+  display: inline-block;
+  vertical-align: baseline;
+  margin: -1em 0;
+  padding: 0 0.25em;
+}
+.mde-markdown .cm-math-widget-error {
+  color: var(--mde-error);
+}
+/* 表の高さを元の行数(--mde-table-lines。widget が付ける)× 行高さに合わせ、カーソルを当てて
+   生テキストに戻っても高さが変わらないようにする。各行の最小の高さは罫線込みで 1 行分
+   (collapse した罫線の 1px を line-height で吸収)にし、余りは表が各行に均等に配る。
+   min-height なので、セルが折り返して行数分より高くなっても下の行に重ならない。
+   flex で伸ばすと WebKit は外周の罫線 1px を伸ばした高さの外に足すので grid で伸ばす */
+.mde-markdown .cm-table-block {
+  display: inline-grid;
+  /* リスト項目の中の表は、字下げ(.cm-table-indent)と表を横に並べる */
+  grid-auto-flow: column;
+  grid-template-rows: 1fr;
+  vertical-align: top;
+  min-height: calc(var(--mde-table-lines, 1) * var(--mde-line-height, 1.3) * 1em);
+}
+.mde-markdown .cm-table-block table {
+  border-collapse: collapse;
+}
+.mde-markdown .cm-table-block th,
+.mde-markdown .cm-table-block td {
+  border: 1px solid var(--mde-border-strong);
+  padding: 0 8px;
+  line-height: calc(var(--mde-line-height, 1.3) * 1em - 1px);
+}
+.mde-markdown .cm-table-block th {
+  font-weight: bold;
+  background-color: var(--mde-code-bg);
+}
+.mde-markdown .cm-mermaid-block {
+  display: inline-block;
+  vertical-align: top;
+  text-align: center;
+  width: 100%;
+}
+.mde-markdown .cm-mermaid-block svg {
+  max-width: 100%;
+}
+.mde-markdown .cm-mermaid-error {
+  color: var(--mde-error);
+  white-space: pre-wrap;
+  font-family: monospace;
+}
+
+/* --- 静的な出力だけ: チェックボックスはクリックしても変わらない。リンクは普通に開ける --- */
+.mde-markdown.mde-static .cm-markdown-checkbox {
+  pointer-events: none;
+}
+.mde-markdown.mde-static .cm-markdown-link,
+.mde-markdown.mde-static .cm-markdown-image {
+  cursor: pointer;
+}
+
+/* --- ハイライト(createMarkdownHighlight から) --- */
+.mde-markdown .mde-tok-heading1 {
+  font-size: 1.5em;
+  font-weight: bold;
+  line-height: 1.3;
+  color: var(--mde-text);
+}
+.mde-markdown .mde-tok-heading2 {
+  font-size: 1.3em;
+  font-weight: bold;
+  line-height: 1.3;
+  color: var(--mde-text);
+}
+.mde-markdown .mde-tok-heading3 {
+  font-size: 1.2em;
+  font-weight: bold;
+  line-height: 1.3;
+  color: var(--mde-text);
+}
+.mde-markdown .mde-tok-heading4 {
+  font-size: 1.1em;
+  font-weight: bold;
+  line-height: 1.3;
+  color: var(--mde-text);
+}
+.mde-markdown .mde-tok-heading5 {
+  font-size: 1em;
+  font-weight: bold;
+  line-height: 1.3;
+  color: var(--mde-text);
+}
+.mde-markdown .mde-tok-heading6 {
+  font-size: 1em;
+  font-weight: bold;
+  line-height: 1.3;
+  color: var(--mde-text);
+}
+/* ```markdown のフェンスは中身が Markdown として解析されて見出しのトークンが付く。
+   コードとしては行の高さを揃えたいので、太字と色だけ残す */
+.mde-markdown
+  .cm-code-fence-line
+  :is(
+    .mde-tok-heading1,
+    .mde-tok-heading2,
+    .mde-tok-heading3,
+    .mde-tok-heading4,
+    .mde-tok-heading5,
+    .mde-tok-heading6
+  ) {
+  font-size: inherit;
+  line-height: inherit;
+}
+/* リストの記号と同じ行の見出し。行の罫線を付けない代わりに文字の色で段を示し、
+   深い字下げの中で行の高さがばらつきすぎないよう、大きさはリストの外より抑える */
+.mde-markdown .cm-list-heading {
+  --mde-list-heading-size: 1;
+}
+.mde-markdown .cm-list-heading-1 {
+  --mde-list-heading-size: 1.3;
+}
+.mde-markdown .cm-list-heading-2 {
+  --mde-list-heading-size: 1.15;
+}
+.mde-markdown
+  .cm-list-heading
+  :is(
+    .mde-tok-heading1,
+    .mde-tok-heading2,
+    .mde-tok-heading3,
+    .mde-tok-heading4,
+    .mde-tok-heading5,
+    .mde-tok-heading6
+  ) {
+  font-size: calc(var(--mde-list-heading-size) * 1em);
+}
+.mde-markdown .cm-list-heading-1 .mde-tok-heading1 {
+  color: var(--mde-accent);
+}
+.mde-markdown .cm-list-heading-2 .mde-tok-heading2 {
+  color: var(--mde-heading-2);
+}
+.mde-markdown .cm-list-heading-3 .mde-tok-heading3 {
+  color: var(--mde-heading-3);
+}
+/* 記号は本文の大きさのまま baseline で並ぶので、大きい文字の横では下に沈んで見える。
+   文字の中央の高さが伸びたぶんだけ持ち上げる(数字は baseline が揃っているほうが自然なので除く) */
+.mde-markdown .cm-list-heading .cm-bullet-marker:not(.cm-bullet-ordered) {
+  position: relative;
+  top: calc((1 - var(--mde-list-heading-size)) * 0.35em);
+}
+.mde-markdown .cm-setext-underline :is(.mde-tok-heading1, .mde-tok-heading2) {
+  font-size: inherit;
+  line-height: inherit;
+}
+.mde-markdown .mde-tok-strong {
+  font-weight: bold;
+}
+.mde-markdown .mde-tok-emphasis {
+  font-style: italic;
+}
+.mde-markdown .mde-tok-strikethrough {
+  text-decoration: line-through;
+}
+.mde-markdown .mde-tok-link {
+  color: var(--mde-accent);
+  text-decoration: underline;
+}
+.mde-markdown .mde-tok-url {
+  color: var(--mde-accent);
+}
+.mde-markdown .mde-tok-monospace {
+  background-color: var(--mde-code-bg);
+}
+/* インデント方式の中身や言語無しのフェンスの中身は CodeText(monospace)でも背景が付く。
+   行の背景と半透明同士で重なると濃くなるので、コードブロックの行では行の背景だけにする */
+.mde-markdown .cm-code-fence-line .mde-tok-monospace {
+  background-color: transparent;
+}
+.mde-markdown .mde-tok-quote {
+  color: var(--mde-quote);
+}
+.mde-markdown .mde-tok-meta {
+  color: var(--mde-meta);
+  font-weight: 500;
+  text-decoration: none;
+}
+.mde-markdown .mde-tok-separator {
+  color: var(--mde-meta);
+}
+.mde-markdown .mde-tok-highlight {
+  background-color: rgba(255, 255, 0, 0.4);
+}
+.mde-markdown .mde-tok-highlight-mark {
+  color: var(--mde-meta);
+}
+.mde-markdown .mde-tok-keyword {
+  color: var(--mde-tok-keyword);
+}
+.mde-markdown .mde-tok-type {
+  color: var(--mde-tok-type);
+}
+.mde-markdown .mde-tok-function {
+  color: var(--mde-tok-function);
+}
+.mde-markdown .mde-tok-variable {
+  color: var(--mde-tok-variable);
+}
+.mde-markdown .mde-tok-property {
+  color: var(--mde-tok-property);
+}
+.mde-markdown .mde-tok-string {
+  color: var(--mde-tok-string);
+}
+.mde-markdown .mde-tok-number {
+  color: var(--mde-tok-number);
+}
+.mde-markdown .mde-tok-comment {
+  color: var(--mde-tok-comment);
+}
+.mde-markdown .mde-tok-punctuation {
+  color: var(--mde-tok-punctuation);
+}
+.mde-markdown .mde-tok-tag {
+  color: var(--mde-tok-tag);
+}
+.mde-markdown .mde-tok-attribute {
+  color: var(--mde-tok-attribute);
+}
+.mde-markdown .mde-tok-attribute-value {
+  color: var(--mde-tok-attribute-value);
+}
+.mde-markdown .mde-tok-regexp {
+  color: var(--mde-tok-regexp);
+}

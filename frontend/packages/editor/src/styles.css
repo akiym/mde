@@ -1,0 +1,61 @@
+@import '@akiym/mde-markdown/styles.css';
+
+.cm-image-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(0, 0, 0, 0.9);
+  cursor: pointer;
+}
+
+.cm-image-overlay img {
+  max-width: 90vw;
+  max-height: 90vh;
+  object-fit: contain;
+}
+
+.cm-markdown-image-preview {
+  z-index: 1000;
+  padding: 8px;
+  background-color: #ffffff;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  max-width: 400px;
+  max-height: 300px;
+}
+
+.cm-markdown-image-preview.cm-dark {
+  background-color: #2a2a2a;
+  border-color: #444;
+}
+
+.cm-markdown-image-preview img {
+  max-width: 100%;
+  max-height: 280px;
+  object-fit: contain;
+}
+
+/* 子を持つリスト項目の記号。押すと開閉する */
+.cm-list-handle,
+.cm-list-parent .cm-bullet-marker {
+  position: relative;
+  cursor: pointer;
+}
+/* 畳んでいる印。絶対配置にして、行の高さも記号の幅も変えない */
+.cm-list-folded .cm-list-handle::before,
+.cm-list-folded .cm-bullet-marker::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(1.15em, 100% + 0.3em);
+  height: 1.15em;
+  transform: translate(-50%, -50%);
+  border-radius: 0.575em;
+  background-color: color-mix(in srgb, var(--mde-muted) 30%, transparent);
+  pointer-events: none;
+}

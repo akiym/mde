@@ -1,0 +1,330 @@
+name: release
+
+# tagpr とリリースビルドを同一 workflow で連結する。tagpr が GITHUB_TOKEN で打ったタグは
+# 他の workflow を発火させないため、タグ push トリガーではなく tagpr job の出力で後続 job を回す。
+# workflow_dispatch は notarize 失敗などのリトライ用 — 各 job は冪等
+# (gh release view || create、upload --clobber、publish-packages.sh は既にある版を飛ばす)なので
+# 同じタグで打ち直せる。ただし Release は immutable(gh-infra.yaml の release_immutability)なので、
+# 打ち直せるのは draft のまま止まっている間だけ。
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to rebuild (e.g. v0.1.0)"
+        required: true
+        type: string
+
+permissions: {}
+
+# リリースビルドではキャッシュを一切使わない(cache poisoning で配布物を汚染させないため)。
+# build / sbom job から macos job へは artifact で渡す。
+cache-mode: none
+
+jobs:
+  tagpr:
+    # workflow 全体で group を共有すると、macos の承認待ちの間に pending になった release PR の
+    # merge run が後続 push に cancel され(pending は group あたり 1 つ)、そのタグが打たれない。
+    # tagpr は push 間だけ直列化すれば足り、cancel された pending run は新しい run が同じ
+    # ブランチ先頭を見るので害がない。
+    concurrency:
+      group: release-tagpr
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # release PR のブランチとタグを push する
+      pull-requests: write # release PR を作る・更新する
+      issues: read # release PR のラベル(tagpr:minor など)を読む
+    outputs:
+      tag: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || steps.tagpr.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        if: github.event_name == 'push'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: tagpr
+        if: github.event_name == 'push'
+        uses: Songmu/tagpr@v1.22.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # テストは release PR の required status checks(ci.yml)に任せ、この workflow ではやり直さない。
+  verify:
+    needs: tagpr
+    if: needs.tagpr.outputs.tag != ''
+    concurrency:
+      group: release-verify-${{ needs.tagpr.outputs.tag }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: refs/tags/${{ needs.tagpr.outputs.tag }}
+          persist-credentials: false
+          # 下の祖先判定に main までの履歴が要る
+          fetch-depth: 0
+      # workflow_dispatch は既存のタグなら何でも受ける。main に入っていないコミットに打ったタグを
+      # 署名・notarize させない(main に入るには required status checks を通る必要がある)。
+      - name: Check the tag is on main
+        env:
+          TAG: ${{ needs.tagpr.outputs.tag }}
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "error: tag $TAG is not on main" >&2
+            exit 1
+          fi
+      # 版の書き換えは tagpr に任せたが、タグと build/config.yml が食い違ったまま焼くと
+      # 名前と中身の版が違う配布物が黙って出る。署名鍵に触る前にタグ側からも縛る。
+      - name: Check the tag against build/config.yml
+        env:
+          TAG: ${{ needs.tagpr.outputs.tag }}
+        run: |
+          version=$(sed -n 's/^  version: "\([0-9][0-9.]*\)"$/\1/p' build/config.yml)
+          if [ -z "$version" ]; then
+            echo "error: cannot read info.version from build/config.yml" >&2
+            exit 1
+          fi
+          if [ "$version" != "${TAG#v}" ]; then
+            echo "error: tag $TAG does not match info.version $version" >&2
+            exit 1
+          fi
+      # Info.plist や package.json の版は build/config.yml からの写し。写し忘れたまま焼かない
+      - name: Check the build assets against build/config.yml
+        run: ./scripts/sync-version.sh && git diff --exit-code
+
+  create-release:
+    needs: [tagpr, verify]
+    concurrency:
+      group: release-${{ needs.tagpr.outputs.tag }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # draft Release を作る
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: refs/tags/${{ needs.tagpr.outputs.tag }}
+          persist-credentials: false
+      # 冪等にする(リトライで落とさない)。draft のままにするのは、notarize に数十分かかる
+      # 間に zip の無い Release を公開状態で見せないため。解除は publish job。
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.tagpr.outputs.tag }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 \
+            || gh release create "$TAG" --title "$TAG" --generate-notes --draft
+
+  # editor / markdown を GitHub Packages へ publish する。Apple の鍵は使わないので
+  # environment: release の承認は待たず、macos job とも独立に走る。GITHUB_TOKEN に
+  # packages: write があればよい(package.json の repository でこのリポジトリに紐付く)。
+  packages:
+    needs: [tagpr, verify]
+    concurrency:
+      group: release-packages-${{ needs.tagpr.outputs.tag }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # GitHub Packages へ publish する
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: refs/tags/${{ needs.tagpr.outputs.tag }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          package_json_file: frontend/package.json
+      # registry-url が .npmrc に npm.pkg.github.com の _authToken=${NODE_AUTH_TOKEN} を書く
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+          registry-url: https://npm.pkg.github.com
+      - run: pnpm install --frozen-lockfile
+        working-directory: frontend
+      - run: pnpm build:packages
+        working-directory: frontend
+      - env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./scripts/publish-packages.sh
+
+  # タグ時点のソースツリー(go.mod / pnpm-lock.yaml)から SPDX JSON の SBOM を作る。
+  # 描くのは「ビルド入力」なので、.app に実際にリンク・バンドルされたものだけを数える
+  # scripts/third-party-licenses.sh より広い(Linux / Windows 専用の Go モジュールや
+  # devDependencies も入る)。第三者の action を動かす job なので Release への書き込み権限は
+  # 持たせず、artifact で macos job に渡して zip と一緒に upload させる。
+  sbom:
+    needs: [tagpr, verify]
+    concurrency:
+      group: release-sbom-${{ needs.tagpr.outputs.tag }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: refs/tags/${{ needs.tagpr.outputs.tag }}
+          persist-credentials: false
+      - uses: anchore/sbom-action@v0.24.4
+        with:
+          path: .
+          format: spdx-json
+          output-file: mde-${{ needs.tagpr.outputs.tag }}.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+        env:
+          # SPDX の document name / version を "." ではなくアプリの名前と版にする
+          SYFT_SOURCE_NAME: mde
+          SYFT_SOURCE_VERSION: ${{ needs.tagpr.outputs.tag }}
+          # .github/workflows の uses: は配布物の構成要素ではない
+          SYFT_SELECT_CATALOGERS: -github-actions
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: mde-sbom
+          path: mde-${{ needs.tagpr.outputs.tag }}.spdx.json
+          if-no-files-found: error
+          # macos job の承認待ちと、失敗したときの re-run の間だけ残ればよい
+          retention-days: 7
+
+  # 署名前の universal の mde.app を組む。第三者の action と Go・pnpm のビルド(依存のコードが走る)は
+  # ここで済ませ、署名鍵のある macos job には持ち込まない。ここが乗っ取られても成果物は汚せるが、
+  # 鍵と notarize の資格情報には届かない。
+  build:
+    needs: [tagpr, verify]
+    concurrency:
+      group: release-build-${{ needs.tagpr.outputs.tag }}
+      cancel-in-progress: false
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: refs/tags/${{ needs.tagpr.outputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+      # wails3 CLI は go.mod の wails ライブラリと同じバージョンに揃える
+      - run: go install "github.com/wailsapp/wails/v3/cmd/wails3@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
+      # ad-hoc 署名で組む。macos job が Developer ID で署名し直す
+      - run: wails3 task darwin:package:universal
+      # upload-artifact は実行ビットを落とすので tar に包む
+      - run: tar -cf bin/mde-app.tar -C bin mde.app
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: mde-app
+          path: bin/mde-app.tar
+          if-no-files-found: error
+          # macos job の承認待ちと、失敗したときの re-run の間だけ残ればよい
+          retention-days: 7
+
+  # 鍵を扱う job。第三者の action は使わず、build job の成果物に署名して notarize するだけにする。
+  macos:
+    needs: [tagpr, verify, create-release, build, sbom]
+    concurrency:
+      group: release-${{ needs.tagpr.outputs.tag }}
+      cancel-in-progress: false
+    # codesign・notarytool・stapler しか使わないが、build と同じ環境で署名する
+    runs-on: macos-15
+    # notarize の待ち時間
+    timeout-minutes: 120
+    # Apple の署名鍵・notarize 資格情報は environment secrets(release)にあり、
+    # main の workflow からしか使えない(Deployment branches)。Required reviewers の
+    # 承認が下りるまでこの job は始まらず、publish は macos に依存するので、承認しない限り
+    # Release も公開されない(docs/development.md の「リリース」)。
+    environment: release
+    permissions:
+      contents: write # zip と SBOM を Release に upload する
+    steps:
+      # release-mac.sh と entitlements.plist のため。ビルドはしない
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: refs/tags/${{ needs.tagpr.outputs.tag }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: mde-app
+          path: bin
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: mde-sbom
+          path: bin
+      - run: tar -xf bin/mde-app.tar -C bin
+
+      # p12 を一時 Keychain に入れる。Keychain のパスワードは runner 内で使い捨てるだけなので
+      # uuidgen で足りる。set-key-partition-list が無いと codesign が対話プロンプトを
+      # 出そうとして CI では固まる。
+      - name: Import the signing certificate
+        env:
+          P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          P12_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/build.keychain-db"
+          password=$(uuidgen)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" \
+            -P "$P12_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s \
+            -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          # SIGN_IDENTITY は import した証明書から導出する(Secrets に identity 文字列を
+          # 二重管理しない)。
+          identity=$(security find-identity -v -p codesigning "$keychain" \
+            | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)
+          if [ -z "$identity" ]; then
+            echo "error: no Developer ID Application identity found in the imported p12" >&2
+            exit 1
+          fi
+          echo "SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+
+      - name: Sign, notarize and upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.tagpr.outputs.tag }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          # build job が組んだ bin/mde.app に署名する(ここでは組まない)
+          PREBUILT: "1"
+        run: scripts/release-mac.sh "$TAG"
+
+  # zip が付いたときだけ draft を解除する。公開後の Release は immutable で asset を足せない。
+  publish:
+    needs: [tagpr, macos]
+    concurrency:
+      group: release-${{ needs.tagpr.outputs.tag }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # draft を解除する
+    steps:
+      - name: Undraft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.tagpr.outputs.tag }}
+        run: gh release edit "$TAG" --draft=false

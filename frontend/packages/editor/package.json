@@ -1,0 +1,48 @@
+{
+  "name": "@akiym/mde-editor",
+  "version": "0.2.0",
+  "description": "CodeMirror 6 ベースの Markdown エディタ。React や特定のホストに依存しない",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/akiym/mde.git",
+    "directory": "frontend/packages/editor"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./styles.css": "./src/styles.css"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./styles.css": "./dist/styles.css"
+    },
+    "access": "public",
+    "registry": "https://npm.pkg.github.com"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "rm -rf dist tsconfig.build.tsbuildinfo && tsc -b tsconfig.build.json && cp src/styles.css dist/styles.css"
+  },
+  "dependencies": {
+    "@akiym/mde-markdown": "workspace:^",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/language-data": "^6.5.2",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
+    "@lezer/highlight": "^1.2.5",
+    "@lezer/markdown": "^1.8.3",
+    "beautiful-mermaid": "^1.1.3",
+    "katex": "^0.19.1"
+  }
+}

@@ -1,0 +1,63 @@
+@import '@akiym/mde-editor/styles.css';
+@import 'tailwindcss';
+/* dark: をアプリのテーマ設定(useDarkMode が html に付ける .dark)に従わせる。既定は OS の設定に従う */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    /* ノートのウィンドウは枠なしなので、先頭のこの高さの帯がドラッグ領域になる。Go 側の InvisibleTitleBarHeight と同じ値にすること */
+    --note-drag-height: 16px;
+  }
+
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+    background-color: #ffffff;
+    color: #000000;
+  }
+
+  #root {
+    height: 100%;
+    background-color: #ffffff;
+    color: #000000;
+  }
+
+  html.dark,
+  html.dark body {
+    background-color: #1f1f1f;
+    color: #e0e0e0;
+  }
+
+  html.dark #root {
+    background-color: #1f1f1f;
+    color: #e0e0e0;
+  }
+}
+
+@layer components {
+  .app {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Override descendants too; the editor sets its own text cursor and would
+     flicker while the pointer crosses it mid-drag. */
+  body.sidebar-resizing,
+  body.sidebar-resizing * {
+    cursor: col-resize !important;
+    user-select: none !important;
+  }
+}
+
+/* ノートは行番号のガターが無く、CodeMirror 既定の余白だけでは本文が窓の端に張り付いて見える。
+   .cm-line の余白は装飾の位置計算が前提にしているので、スクロール領域の側で空ける */
+/* セレクタは @akiym/mde-markdown の `.mde-markdown.cm-editor .cm-scroller { padding: 0 }` に勝つ詳細度にする */
+.note-editor .mde-markdown.cm-editor .cm-scroller {
+  --note-padding: 8px;
+  padding-left: var(--note-padding);
+  /* スクロールバーを常に表示する設定では、出たときに本文の幅が縮んで折り返しが変わる。
+     その分の幅を常に確保し、右の余白はスクロールバーの幅だけ削って左右の見た目を揃える */
+  scrollbar-gutter: stable;
+  padding-right: max(0px, calc(var(--note-padding) - var(--note-scrollbar-width, 0px)));
+}

@@ -1,0 +1,33 @@
+allowBuilds:
+  esbuild: true
+
+trustPolicyExclude:
+  - 'semver@6.3.1'
+
+minimumReleaseAgeExclude:
+  - '@wailsio/runtime@3.1.0'
+
+# node_modules is shared between macOS and a Linux sandbox; install native
+# binaries for both so either side can run the toolchain.
+supportedArchitectures:
+  os:
+    - current
+    - darwin
+    - linux
+  cpu:
+    - current
+    - arm64
+
+# Both sides must also use the same store, otherwise pnpm asks to purge
+# node_modules whenever the recorded storeDir differs.
+storeDir: ../.pnpm-store
+
+packages:
+  - '.'
+  - 'packages/*'
+
+# Language packages pull in older @lezer/common / @lezer/lr. Two copies of the
+# runtime break `instanceof` checks and NodeProp.mounted in nested trees.
+overrides:
+  '@lezer/common': ^1.5.3
+  '@lezer/lr': ^1.4.11

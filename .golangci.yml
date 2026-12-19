@@ -1,0 +1,38 @@
+version: "2"
+
+# frontend/node_modules には Go ファイルを同梱する npm パッケージがある
+# （flatted など）。linter と formatter は別々に exclusions を持つので、両方に要る。
+
+linters:
+  # On top of the v2 defaults (errcheck, govet, ineffassign, staticcheck, unused).
+  enable:
+    - gocritic
+    - misspell
+    - nolintlint
+    - revive
+    - unconvert
+    - unparam
+  exclusions:
+    paths:
+      - ^frontend/
+    rules:
+      # exported forces a what-comment on every exported identifier, which
+      # contradicts this repo's rule (comment only non-obvious why). The rest
+      # of revive's default rules stay on.
+      - linters:
+          - revive
+        text: '^exported:'
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  exclusions:
+    paths:
+      - ^frontend/
+
+issues:
+  # 既定の 3 件 / 同文 の打ち切りは、同じ指摘が 4 件以上あると CI が通っても
+  # 次の push で残りが出てくる。全部出す。
+  max-same-issues: 0
+  max-issues-per-linter: 0

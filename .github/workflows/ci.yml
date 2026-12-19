@@ -1,0 +1,124 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# PR への force-push で古い run を止める(macOS runner の消費を抑える)。
+# main への push はキャンセルしない。
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      # 1 ステップにまとめず、どれが落ちたかジョブのサマリで分かるようにしている
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm test
+      # publish 用の emit が通るか(export した型が宣言ファイルに出せない等)を main 到達前に見る
+      - run: pnpm build:packages
+
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      # golangci-lint は mise.toml の版を mise が入れる(mise.lock があるので --locked で
+      # checksum まで突き合わせる)。mise 本体は version 無しだと毎回 CDN の最新を落とすので
+      # 版を固定し、sha256 で展開後の mise バイナリ(linux-x64)を照合する。
+      # mise を上げるときは sha256 も更新する(リリースの tar.gz を展開して mise/bin/mise の sha256sum)
+      - uses: jdx/mise-action@v5.6.2
+        with:
+          version: 2026.12.3
+          sha256: 81d651c94870c76e34958b41ddf9b8ff5fa7aec0bd0a496b2c141c1d1cb75640
+      # Linux の Wails は既定で GTK4 + webkitgtk-6.0 を cgo で要求する
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
+      # 1 ステップにまとめず、どれが落ちたかジョブのサマリで分かるようにしている
+      - run: make check
+      - run: make test
+      # build/config.yml の info.version と各ビルドアセットのバージョンがずれていないか。
+      # ずれていたら ./scripts/sync-version.sh を実行してコミットする
+      - run: make check-version
+
+  e2e:
+    # 画素比較の e2e は macOS でだけ走らせる(AGENTS.md)
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install chromium
+      - run: pnpm test:e2e
+      # 画素比較が落ちたとき、両 pane のスクリーンショットはレポートにしか残らない
+      - if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: playwright-report
+          path: frontend/playwright-report/
+          retention-days: 7
+
+  # README の導線(production ビルド + .app 組み立て + ad-hoc 署名)が通ることの唯一の機械検証。
+  # release.yml の build job と同じ道具立てなので、リリースビルドを壊す変更をタグの前に見つける。
+  bundle:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      # wails3 CLI は go.mod の wails ライブラリと同じバージョンに揃える
+      - run: go install "github.com/wailsapp/wails/v3/cmd/wails3@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
+      - run: scripts/bundle.sh
