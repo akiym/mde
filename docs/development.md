@@ -106,10 +106,10 @@ op run --env-file=gh-infra.env -- gh infra apply gh-infra.yaml
 
 1. `verify`: タグが main に入っていること、タグと `build/config.yml` の版、ビルドアセットの版の一致を確かめる
 2. `create-release`: draft の Release を作る
-3. `build`: ad-hoc 署名の universal の `mde.app` を組む(`wails3 task darwin:package:universal`)。並行して `sbom` が SBOM を作り、
-   `packages` が 2 つの npm パッケージを GitHub Packages へ publish する
+3. `build`: ad-hoc 署名の universal の `mde.app` を組む(`wails3 task darwin:package:universal`)。並行して `sbom` が SBOM を作る
 4. `macos`: `build` と `sbom` の成果物を受け取り、署名・notarize・staple した zip を SBOM と一緒に upload する
-5. `publish`: draft を解除する
+5. `packages`: 2 つの npm パッケージを GitHub Packages へ publish する
+6. `publish`: draft を解除する
 
 テストは release PR の CI に任せ、release workflow ではやり直さない。リリースビルドはキャッシュを使わない(`cache-mode: none`)。
 
@@ -127,7 +127,7 @@ op run --env-file=gh-infra.env -- gh infra apply gh-infra.yaml
 
 エディタ部分は `frontend/packages/editor` と `frontend/packages/markdown` の 2 つの npm パッケージに分けてあり、release workflow の
 `packages` job が `pnpm build:packages` → `scripts/publish-packages.sh` で GitHub Packages へ publish する(markdown が先)。
-`GITHUB_TOKEN` の `packages: write` だけで動き、environment `release` の承認は待たない。既にある版は飛ばすので、同じタグでやり直せる。
+`GITHUB_TOKEN` の `packages: write` だけで動く。publish した版は取り消せないので `macos` job の後に回してあり、environment `release` の承認が下りて署名と notarize が通るまで走らない(environment 自体は宣言しないので、Apple の鍵はこの job に渡らない)。既にある版は飛ばすので、同じタグでやり直せる。
 `PUBLISH_DRY_RUN=1 scripts/publish-packages.sh` で `pnpm publish --dry-run` になる。
 
 ### Releases から入れる

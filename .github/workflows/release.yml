@@ -122,11 +122,13 @@ jobs:
           gh release view "$TAG" >/dev/null 2>&1 \
             || gh release create "$TAG" --title "$TAG" --generate-notes --draft
 
-  # editor / markdown を GitHub Packages へ publish する。Apple の鍵は使わないので
-  # environment: release の承認は待たず、macos job とも独立に走る。GITHUB_TOKEN に
-  # packages: write があればよい(package.json の repository でこのリポジトリに紐付く)。
+  # editor / markdown を GitHub Packages へ publish する。publish した版は取り消せないので、
+  # macos job の後(= environment: release の承認が下り、署名と notarize が通った後)に回す。
+  # environment は宣言しない。宣言すると pnpm install と依存のビルドが走るこの job に
+  # Apple の鍵が渡ってしまう。GITHUB_TOKEN に packages: write があればよい
+  # (package.json の repository でこのリポジトリに紐付く)。
   packages:
-    needs: [tagpr, verify]
+    needs: [tagpr, verify, macos]
     concurrency:
       group: release-packages-${{ needs.tagpr.outputs.tag }}
       cancel-in-progress: false
@@ -311,9 +313,10 @@ jobs:
           PREBUILT: "1"
         run: scripts/release-mac.sh "$TAG"
 
-  # zip が付いたときだけ draft を解除する。公開後の Release は immutable で asset を足せない。
+  # zip が付き、パッケージも出たときだけ draft を解除する。公開後の Release は immutable で
+  # asset を足せず、workflow_dispatch でのやり直しも効かなくなるので、失敗しうる job を全部待つ。
   publish:
-    needs: [tagpr, macos]
+    needs: [tagpr, macos, packages]
     concurrency:
       group: release-${{ needs.tagpr.outputs.tag }}
       cancel-in-progress: false
