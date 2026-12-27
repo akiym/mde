@@ -121,6 +121,7 @@ export const wailsPlatform: Platform = {
       }),
     onOpenFiles: (handler) => onThisWindow('open-files', () => handler()),
     takeOpenedFiles: async () => (await WindowService.TakeOpenedFiles()).map(String),
+    takeOpenedDirectories: async () => (await WindowService.TakeOpenedDirectories()).map(String),
   },
 
   shell: { openUrl: (url) => Browser.OpenURL(url) },

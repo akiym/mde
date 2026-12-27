@@ -22,6 +22,7 @@ function createOptions(overrides: Partial<WindowLifecycleOptions> = {}): WindowL
     setCurrentFilePath: vi.fn(),
     setRestoredContent: vi.fn(),
     openFileFromPath: vi.fn().mockResolvedValue(''),
+    openDirectory: vi.fn(),
     saveFile: vi.fn().mockResolvedValue(undefined),
     isEdited: false,
     getEditorContent: () => '',
@@ -43,6 +44,7 @@ beforeEach(() => {
   fake.openedWindows.length = 0
   fake.focusedWindows.length = 0
   fake.openedFilesQueue.length = 0
+  fake.openedDirectoriesQueue.length = 0
   fake.closeCalls = 0
   fake.config.existingWindows = []
   fake.config.chooseAnswer = undefined
@@ -225,6 +227,42 @@ describe('useWindowLifecycle', () => {
 
       await waitFor(() => expect(pendingFiles()).toEqual(['/notes/a.md']))
       expect(result.current.currentFilePath).toBe('/notes/last.md')
+    })
+
+    it('アプリを起動した依頼がディレクトリなら、起動処理の後にサイドバーへ渡す', async () => {
+      fake.openedDirectoriesQueue.push('/notes')
+      const options = createOptions()
+
+      renderHook(() => useWindowLifecycle(options))
+
+      await waitFor(() => expect(options.openDirectory).toHaveBeenCalledWith('/notes'))
+      expect(options.openFileFromPath).not.toHaveBeenCalled()
+      expect(fake.openedWindows).toHaveLength(0)
+      expect(fake.openedDirectoriesQueue).toHaveLength(0)
+    })
+
+    it('起動後に届いたディレクトリは、最後の 1 つだけをサイドバーへ渡す', async () => {
+      const options = createOptions()
+      renderHook(() => useWindowLifecycle(options))
+      await waitFor(() => expect(fake.openedFilesQueue).toHaveLength(0))
+
+      await act(async () => {
+        fake.emitOpenDirectories(['/notes', '/work'])
+      })
+
+      await waitFor(() => expect(options.openDirectory).toHaveBeenCalledWith('/work'))
+      expect(options.openDirectory).toHaveBeenCalledTimes(1)
+    })
+
+    it('ファイルとディレクトリが一緒に届いたら、両方を開く', async () => {
+      fake.openedFilesQueue.push('/notes/a.md')
+      fake.openedDirectoriesQueue.push('/notes')
+      const options = createOptions()
+
+      renderHook(() => useWindowLifecycle(options))
+
+      await waitFor(() => expect(options.openFileFromPath).toHaveBeenCalledWith('/notes/a.md'))
+      expect(options.openDirectory).toHaveBeenCalledWith('/notes')
     })
 
     it('起動後は合図で受け取る', async () => {

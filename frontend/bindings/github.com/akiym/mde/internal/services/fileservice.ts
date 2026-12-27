@@ -4,7 +4,8 @@
 /**
  * FileService is the webview's filesystem API. Every path is checked against
  * the scope before touching the disk. The scope is widened only by
- * DialogService (paths the user picked) and by file drops.
+ * DialogService (paths the user picked), by drops the user confirmed and by
+ * files and folders opened from the OS.
  * @module
  */
 
@@ -19,8 +20,8 @@ import * as $models from "./models.js";
 /**
  * ForgetAllowedDirectories revokes every grant (used by "Clear App Data").
  * Widening the scope is deliberately not exposed to the frontend; that only
- * happens through DialogService and file drops, where Go knows which path
- * the user picked.
+ * happens through DialogService, confirmed drops and files opened from the
+ * OS, where Go knows which path the user picked.
  */
 export function ForgetAllowedDirectories(): $CancellablePromise<void> {
     return $Call.ByID(1108571794);

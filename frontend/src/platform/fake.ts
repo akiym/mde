@@ -37,6 +37,8 @@ export interface FakePlatform extends Platform {
   openedUrls: string[]
   /** takeOpenedFiles が返す、まだ受け取られていないファイル */
   openedFilesQueue: string[]
+  /** takeOpenedDirectories が返す、まだ受け取られていないディレクトリ */
+  openedDirectoriesQueue: string[]
   closeCalls: number
   forgetAllowedCalls: number
   noteHideCalls: number
@@ -53,6 +55,7 @@ export interface FakePlatform extends Platform {
   emitFileDrop(paths: string[]): void
   /** OS からファイルを開くよう頼まれたときと同じく、キューに積んでから合図を送る */
   emitOpenFiles(paths: string[]): void
+  emitOpenDirectories(paths: string[]): void
   emitNoteShown(): void
   /** setHotkey / reset で上書きされた値を捨て、config の値に戻す */
   clearNoteHotkeyOverride(): void
@@ -114,6 +117,7 @@ export function createFakePlatform(config: FakePlatformConfig = {}): FakePlatfor
     focusedWindows: [],
     openedUrls: [],
     openedFilesQueue: [],
+    openedDirectoriesQueue: [],
     closeCalls: 0,
     forgetAllowedCalls: 0,
     noteHideCalls: 0,
@@ -207,6 +211,9 @@ export function createFakePlatform(config: FakePlatformConfig = {}): FakePlatfor
       async takeOpenedFiles() {
         return fake.openedFilesQueue.splice(0)
       },
+      async takeOpenedDirectories() {
+        return fake.openedDirectoriesQueue.splice(0)
+      },
     },
 
     shell: {
@@ -275,6 +282,10 @@ export function createFakePlatform(config: FakePlatformConfig = {}): FakePlatfor
     },
     emitOpenFiles(paths) {
       fake.openedFilesQueue.push(...paths)
+      openFiles.emit()
+    },
+    emitOpenDirectories(paths) {
+      fake.openedDirectoriesQueue.push(...paths)
       openFiles.emit()
     },
     clearNoteHotkeyOverride() {

@@ -36,8 +36,18 @@ export function Open(name: string): $CancellablePromise<void> {
 }
 
 /**
+ * TakeOpenedDirectories returns the directories the OS asked the app to open
+ * and that no window has taken yet. They are already in the scope.
+ */
+export function TakeOpenedDirectories(): $CancellablePromise<string[]> {
+    return $Call.ByID(2331050772).then(($result: any) => {
+        return $$createType0($result);
+    });
+}
+
+/**
  * TakeOpenedFiles returns the files the OS asked the app to open and that no
- * window has taken yet. Their directories are already in the scope.
+ * window has taken yet. They are already in the scope.
  */
 export function TakeOpenedFiles(): $CancellablePromise<string[]> {
     return $Call.ByID(3791878712).then(($result: any) => {

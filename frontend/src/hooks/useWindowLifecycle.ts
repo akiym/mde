@@ -20,6 +20,8 @@ export interface WindowLifecycleOptions {
   setCurrentFilePath: (path: string | null) => void
   setRestoredContent: (content: string | null) => void
   openFileFromPath: (path: string) => Promise<string | null>
+  /** OS から開くよう頼まれたディレクトリの受け取り先 */
+  openDirectory: (path: string) => void
   saveFile: (content: string) => Promise<void>
   isEdited: boolean
   getEditorContent: () => string
@@ -37,6 +39,7 @@ export function useWindowLifecycle(options: WindowLifecycleOptions) {
     setCurrentFilePath,
     setRestoredContent,
     openFileFromPath,
+    openDirectory,
     saveFile,
     isEdited,
     getEditorContent,
@@ -49,6 +52,7 @@ export function useWindowLifecycle(options: WindowLifecycleOptions) {
   const hasCheckedBackup = useRef(false)
   const isHandlingFileDrop = useRef(false)
   const openFilesRef = useRef<((paths: string[]) => Promise<void>) | null>(null)
+  const openDirectoryRef = useRef(openDirectory)
   const [startupDone, setStartupDone] = useState(false)
   const lastWindowStamp = useRef(0)
   // このウィンドウにファイルを開いた直後は、再描画まで currentFilePath が古いままで空の Untitled に見える。
@@ -142,6 +146,7 @@ export function useWindowLifecycle(options: WindowLifecycleOptions) {
 
   useEffect(() => {
     openFilesRef.current = openFiles
+    openDirectoryRef.current = openDirectory
   })
 
   useEffect(() => {
@@ -365,6 +370,9 @@ export function useWindowLifecycle(options: WindowLifecycleOptions) {
       // 合図が続けて来ても、前のファイルを開き終えてから次を開く
       openedFilesQueue.current = openedFilesQueue.current.then(async () => {
         try {
+          // サイドバーのルートは 1 つなので、まとめて届いたディレクトリは最後のものだけを使う
+          const directory = (await platform.window.takeOpenedDirectories()).at(-1)
+          if (directory !== undefined) openDirectoryRef.current(directory)
           const paths = await platform.window.takeOpenedFiles()
           if (paths.length > 0) await openFilesRef.current?.(paths)
         } catch (error) {

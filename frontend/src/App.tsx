@@ -69,6 +69,7 @@ function App() {
     setCurrentFilePath,
     setRestoredContent,
     openFileFromPath,
+    openDirectory: sidebar.openFolderAt,
     saveFile,
     isEdited,
     getEditorContent,

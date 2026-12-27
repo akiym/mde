@@ -23,18 +23,19 @@ const (
 const fileChangeDelay = 100 * time.Millisecond
 
 type Manager struct {
-	app       *application.App
-	approvals *Approvals
-	closings  *Closings
-	opened    *OpenQueue
-	scope     *scope.Scope
-	watcher   *watch.Watcher
+	app        *application.App
+	approvals  *Approvals
+	closings   *Closings
+	opened     *OpenQueue
+	openedDirs *OpenQueue
+	scope      *scope.Scope
+	watcher    *watch.Watcher
 	// One confirmation at a time, so a burst of drops cannot stack dialogs.
 	dropMu sync.Mutex
 }
 
 func NewManager(app *application.App, s *scope.Scope) *Manager {
-	m := &Manager{app: app, approvals: NewApprovals(), closings: NewClosings(), opened: NewOpenQueue(), scope: s}
+	m := &Manager{app: app, approvals: NewApprovals(), closings: NewClosings(), opened: NewOpenQueue(), openedDirs: NewOpenQueue(), scope: s}
 	// The event carries no path or content: the window reads its own file
 	// through FileService, so the scope check stays in one place.
 	m.watcher = watch.New(fileChangeDelay, func(name string) {
@@ -131,12 +132,12 @@ func (m *Manager) CloseApproved(w application.Window) {
 	w.Close()
 }
 
-// OpenFile handles a file the OS asked the app to open (open -a, a file
-// association). The event only tells a window to look at the queue: the one
+// OpenFile handles a file or a directory the OS asked the app to open
+// (open -a, a file association). The event only tells a window to look at the queue: the one
 // that launched the app has no listener yet and takes the queue once it has
 // finished starting up.
 func (m *Manager) OpenFile(path string) {
-	if !acceptOpened(m.scope, m.opened, path) {
+	if !acceptOpened(m.scope, m.opened, m.openedDirs, path) {
 		return
 	}
 	if w := m.editorWindow(); w != nil {
@@ -147,6 +148,11 @@ func (m *Manager) OpenFile(path string) {
 // TakeOpenedFiles hands the queued files to the calling window.
 func (m *Manager) TakeOpenedFiles() []string {
 	return m.opened.Take()
+}
+
+// TakeOpenedDirectories hands the queued directories to the calling window.
+func (m *Manager) TakeOpenedDirectories() []string {
+	return m.openedDirs.Take()
 }
 
 // editorWindow prefers the focused window; the note does not open files.

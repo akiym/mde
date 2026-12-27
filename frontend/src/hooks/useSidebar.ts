@@ -190,20 +190,21 @@ export function useSidebar(windowLabel: string) {
     }
   }, [selectedDir])
 
+  /** すでに許可されたフォルダをルートにする(ダイアログで選ばれたもの、OS から開くよう頼まれたもの) */
+  const openFolderAt = (path: string) => {
+    setRootDir(path)
+    setSelectedDir(path)
+    localStorage.setItem(rootDirKey, path)
+    localStorage.setItem(selectedDirKey, path)
+    expandedDirsRef.current.clear()
+    localStorage.setItem(expandedDirsKey, '[]')
+    setIsOpen(true)
+    localStorage.setItem(openKey, 'true')
+  }
+
   const openFolder = async () => {
     const selected = await platform.dialog.openDirectory()
-    if (selected) {
-      setRootDir(selected)
-      setSelectedDir(selected)
-      localStorage.setItem(rootDirKey, selected)
-      localStorage.setItem(selectedDirKey, selected)
-      expandedDirsRef.current.clear()
-      localStorage.setItem(expandedDirsKey, '[]')
-      if (!isOpen) {
-        setIsOpen(true)
-        localStorage.setItem(openKey, 'true')
-      }
-    }
+    if (selected) openFolderAt(selected)
   }
 
   const selectDirectory = (path: string) => {
@@ -254,6 +255,7 @@ export function useSidebar(windowLabel: string) {
     files,
     toggleSidebar,
     openFolder,
+    openFolderAt,
     selectDirectory,
     toggleDirectoryExpanded,
     createNewFile,

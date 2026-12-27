@@ -25,14 +25,14 @@ export function OpenDirectory(): $CancellablePromise<string> {
 }
 
 /**
- * OpenFile asks for an existing file and grants access to its directory.
+ * OpenFile asks for an existing file and grants access to that file.
  */
 export function OpenFile(filters: $models.FileFilter[]): $CancellablePromise<string> {
     return $Call.ByID(210890128, filters);
 }
 
 /**
- * SaveFile asks for a destination and grants access to its directory.
+ * SaveFile asks for a destination and grants access to that file.
  */
 export function SaveFile(filters: $models.FileFilter[]): $CancellablePromise<string> {
     return $Call.ByID(2285921165, filters);

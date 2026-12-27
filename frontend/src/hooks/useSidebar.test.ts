@@ -331,6 +331,30 @@ describe('openFolder', () => {
   })
 })
 
+describe('openFolderAt', () => {
+  beforeEach(() => {
+    addDir('/given', [])
+  })
+
+  it('渡されたフォルダを、ダイアログを出さずにルートにしてサイドバーを開く', async () => {
+    localStorage.setItem(key('expanded-dirs'), JSON.stringify(['/old/a']))
+    const { result } = renderHook(() => useSidebar(WINDOW))
+
+    await act(async () => {
+      result.current.openFolderAt('/given')
+    })
+
+    expect(mockOpenDirectory).not.toHaveBeenCalled()
+    expect(result.current.rootDir).toBe('/given')
+    expect(result.current.selectedDir).toBe('/given')
+    expect(result.current.isOpen).toBe(true)
+    expect(localStorage.getItem(key('root-dir'))).toBe('/given')
+    expect(localStorage.getItem(key('selected-dir'))).toBe('/given')
+    expect(localStorage.getItem(key('open'))).toBe('true')
+    expect(localStorage.getItem(key('expanded-dirs'))).toBe('[]')
+  })
+})
+
 describe('createNewFile', () => {
   it('選択中のディレクトリがない場合はnullを返す', async () => {
     const { result } = renderHook(() => useSidebar(WINDOW))

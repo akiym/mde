@@ -23,7 +23,7 @@ type FileInfo struct {
 // FileService is the webview's filesystem API. Every path is checked against
 // the scope before touching the disk. The scope is widened only by
 // DialogService (paths the user picked), by drops the user confirmed and by
-// files opened from the OS.
+// files and folders opened from the OS.
 type FileService struct {
 	scope *scope.Scope
 }

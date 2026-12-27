@@ -78,10 +78,12 @@ export interface PlatformWindow {
   onMenu(event: MenuEvent, handler: () => void): () => void
   onCloseRequested(handler: () => void): () => void
   onFileDrop(handler: (paths: string[]) => void): () => void
-  /** OS から開くよう頼まれたファイル(open -a など)が届いた合図。パスは takeOpenedFiles で受け取る */
+  /** OS から開くよう頼まれたファイルやディレクトリ(open -a など)が届いた合図。パスは takeOpenedFiles / takeOpenedDirectories で受け取る */
   onOpenFiles(handler: () => void): () => void
   /** OS から開くよう頼まれ、まだどのウィンドウも受け取っていないファイル。受け取った分は次から返らない */
   takeOpenedFiles(): Promise<string[]>
+  /** takeOpenedFiles のディレクトリ版 */
+  takeOpenedDirectories(): Promise<string[]>
 }
 
 export interface PlatformShell {

@@ -60,6 +60,15 @@ func (s *WindowService) TakeOpenedFiles() []string {
 	return s.Manager.TakeOpenedFiles()
 }
 
+// TakeOpenedDirectories returns the directories the OS asked the app to open
+// and that no window has taken yet. They are already in the scope.
+func (s *WindowService) TakeOpenedDirectories() []string {
+	if s.Manager == nil {
+		return []string{}
+	}
+	return s.Manager.TakeOpenedDirectories()
+}
+
 // WatchCurrentFile reports later changes to path to the calling window as a
 // file-changed event. Each window watches one file; an empty path stops.
 func (s *WindowService) WatchCurrentFile(ctx context.Context, path string) error {
