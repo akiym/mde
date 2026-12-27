@@ -104,7 +104,7 @@ job の構成とリリースの流れは `docs/development.md` の「CI」「リ
 - ホットキーは `ApplicationStarted` 後に登録する。開始前の登録はキューに積まれるだけで OS の拒否が返らず、`Status().Error` に載らない
 - `github.com/wailsapp/wails/v3/pkg/application` を import するのは `main`、`internal/menu`、`internal/windows` のみ。`internal/note`、`internal/scope`、`internal/services`、`internal/watch` は GUI 非依存（`DialogService` は `services.FilePrompter` インターフェイス越しに `windows.Prompter` を使う）。`internal/windows/{manager,service,prompter,note,noteservice}.go` は `//go:build !nogui`
 - Wails の `Window.EmitEvent` は `sender` 付きで**全ウィンドウ**に配信される。`frontend/src/platform/wails.ts` が sender で絞り込む（`isForThisWindow`）。Go→JS のイベントを追加するときもこの不変条件を守ること
-- `wails3 task common:update:build-assets` は `build/ios/` を再生成し、`build/darwin/entitlements.plist` を削除する。実行した場合は `build/ios` を再削除、`entitlements.plist` を git から復元すること（できれば実行しない）
+- `wails3 task common:update:build-assets` は `build/ios/` を再生成し、`build/linux/nfpm/nfpm.yaml`・`build/windows/info.json`・`build/windows/nsis/wails_tools.nsh` をテンプレートで上書きする。実行した場合は `build/ios` を再削除し、上書きされたファイルを git から復元すること（できれば実行しない）
 
 ### エディタの特殊機能
 
@@ -140,7 +140,7 @@ job の構成とリリースの流れは `docs/development.md` の「CI」「リ
 - **ビルドツール**: Vite, pnpm, Task (wails3 task)
 - **フロントエンド**: React 19, TypeScript, Tailwind CSS v4
 - **エディタ**: CodeMirror 6
-- **デスクトップフレームワーク**: Wails v3 (v3.1.0)
+- **デスクトップフレームワーク**: Wails v3 (v3.2.0)
 - **バックエンド**: Go
 - **Linter**: oxlint（整形は oxfmt）
 

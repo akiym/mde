@@ -5,7 +5,7 @@ trustPolicyExclude:
   - 'semver@6.3.1'
 
 minimumReleaseAgeExclude:
-  - '@wailsio/runtime@3.1.0'
+  - '@wailsio/runtime@3.2.0'
 
 # node_modules is shared between macOS and a Linux sandbox; install native
 # binaries for both so either side can run the toolchain.
