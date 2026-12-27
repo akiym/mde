@@ -1,6 +1,6 @@
 {
   "name": "@akiym/mde-markdown",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "mde の Markdown 装飾の計算と、CodeMirror 無しで editor と同じ見た目を出す描画器。@codemirror/view に依存しない",
   "license": "MIT",
   "repository": {

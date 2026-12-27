@@ -11,7 +11,7 @@ info:
   description: "Markdown editor"
   copyright: "(c) 2026 Takumi Akiyama"
   comments: "Markdown editor"
-  version: "0.2.0"
+  version: "0.2.1"
 
 # Dev mode configuration
 dev_mode:
