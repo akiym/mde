@@ -1,6 +1,6 @@
 {
   "name": "@akiym/mde-editor",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "CodeMirror 6 ベースの Markdown エディタ。React や特定のホストに依存しない",
   "license": "MIT",
   "repository": {
